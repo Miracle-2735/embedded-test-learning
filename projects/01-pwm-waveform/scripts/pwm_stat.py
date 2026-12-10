@@ -64,6 +64,16 @@ def read_scope_stat(path):
     return out
 
 
+def find_csvs():
+    """按优先级找 csv：当前目录 → ../data → data。
+    这样脚本放在 scripts/ 里、数据放在 data/ 里也能直接跑。"""
+    for d in (".", os.path.join("..", "data"), "data"):
+        files = sorted(f for f in glob.glob(os.path.join(d, "*.csv")))
+        if files:
+            return files
+    return []
+
+
 def stat(df):
     t, v = df["time"].values, df["volt"].values
     n = len(v)
@@ -158,9 +168,9 @@ if __name__ == "__main__":
             print("USL 必须大于 LSL，请检查输入")
             sys.exit(1)
 
-        files = sorted(f for f in glob.glob("*") if f.lower().endswith(".csv"))
+        files = find_csvs()
         if not files:
-            print("当前目录没找到 csv 文件")
+            print("没找到 csv 文件（已查找当前目录、../data、data）")
             sys.exit()
 
         recs = []
@@ -213,9 +223,9 @@ if __name__ == "__main__":
             print(f"判定：{verdict}")
         sys.exit()
     if arg.lower() in ("全部", "all", "*"):
-        files = [f for f in glob.glob("*") if f.lower().endswith(".csv")]
+        files = find_csvs()
         if not files:
-            print("当前目录没找到 csv 文件")
+            print("没找到 csv 文件（已查找当前目录、../data、data）")
             sys.exit()
         for f in sorted(files):
             show(f)
