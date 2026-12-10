@@ -139,46 +139,83 @@ def show(path):
         print("\n（这个文件没有示波器自带的统计行，跳过对账）")
 
 
-def find_csvs():
-    """在 当前目录 / ../data / ./data 中找 csv，返回可用列表"""
-    for d in (".", os.path.join("..", "data"), "data"):
-        if os.path.isdir(d):
-            fs = [os.path.join(d, f) for f in os.listdir(d)
-                  if f.lower().endswith(".csv")]
-            if fs:
-                return sorted(fs)
-    return []
-
-
 if __name__ == "__main__":
     arg = sys.argv[1] if len(sys.argv) > 1 else "全部"
 
     if arg.lower() == "cpk":
-        usl = float(sys.argv[2]) if len(sys.argv) > 2 else 3.20
-        lsl = float(sys.argv[3]) if len(sys.argv) > 3 else 2.80
-        files = find_csvs()
-        vals = []
-        for f in sorted(files):
-            vals.append(stat(load_wave(f))["Vpp(V)"])
-        print(f"规格: LSL={lsl}  USL={usl}   样本数 n={len(vals)}")
-        print("各样本 Vpp(V): " + "  ".join(f"{x:.4f}" for x in vals))
+        # 闸门一：规格必须由人给出。默认值等于自己出题自己打分。
+        if len(sys.argv) < 4:
+            print("Cpk 必须显式给出规格：")
+            print("    python pwm_stat.py cpk <USL> <LSL>")
+            print("    例：python pwm_stat.py cpk 3.20 2.80")
+            print("\n为什么不给默认值：")
+            print("  规格来自图纸、客户要求或产品标准，不是分析者能决定的。")
+            print("  自己设一个规格再算 Cpk，等于自己出题自己打分，数字再漂亮也没有意义。")
+            sys.exit(1)
+
+        usl, lsl = float(sys.argv[2]), float(sys.argv[3])
+        if usl <= lsl:
+            print("USL 必须大于 LSL，请检查输入")
+            sys.exit(1)
+
+        files = sorted(f for f in glob.glob("*") if f.lower().endswith(".csv"))
+        if not files:
+            print("当前目录没找到 csv 文件")
+            sys.exit()
+
+        recs = []
+        for f in files:
+            r0 = stat(load_wave(f))
+            recs.append((f, r0["Vpp(V)"], r0["占空比(%)"], r0["频率(Hz)"]))
+        vals = [x[1] for x in recs]
+        tol = usl - lsl
+
+        print(f"规格: LSL={lsl}  USL={usl}   公差带={tol:.4f} V   样本数 n={len(vals)}")
+        print(f"{'文件':<14}{'Vpp(V)':>10}{'占空比(%)':>12}{'频率(Hz)':>12}")
+        for f, vpp, duty, fq in recs:
+            print(f"{f:<14}{vpp:>10.4f}{duty:>12.4f}{fq:>12.2f}")
+
         r = cpk(vals, usl, lsl)
         print("-" * 46)
         for k, val in r.items():
             print(f"{k:>8}: {val:.4f}" if isinstance(val, float) else f"{k:>8}: {val}")
-        c = r["Cpk"]
-        if c == c:
-            if c >= 1.67:   v = "优秀（可放宽检验）"
-            elif c >= 1.33: v = "良好（量产通常要求）"
-            elif c >= 1.00: v = "勉强（需改善）"
-            else:           v = "不合格（必须整改）"
-            print(f"\n判定: {v}")
-        print(f"\n提醒: n={len(vals)} 太少，Cpk 的置信区间极宽，以上结果只能验证算法，不能作为判定依据。")
+
+        # ---------- 三道闸门：任何一道不过，就不出结论 ----------
+        SCOPE_DC_ERR = 0.24   # DS1102E 直流误差 ±3%×8V 满量程（1 V/div 下约 ±0.24 V）
+        blockers = []
+
+        duties = [x[2] for x in recs]
+        if max(duties) - min(duties) > 1.0:
+            blockers.append(
+                f"占空比跨度 {max(duties) - min(duties):.2f}%，这些样本来自不同工况。"
+                f"Cpk 的 σ 必须是同一过程的重复波动，现在 σ 混进了工况差异")
+
+        if len(vals) < 30:
+            blockers.append(f"n={len(vals)}，远低于 30。Cpk 的置信区间极宽，样本少时算出的数接近随机数")
+
+        if tol < 4 * SCOPE_DC_ERR:
+            blockers.append(
+                f"公差带 {tol:.3f} V 小于仪器误差量级（1 V/div 下约 ±{SCOPE_DC_ERR:.2f} V）。"
+                f"测量系统误差已大于被测公差，此时 Cpk 反映的是仪器，不是过程")
+
+        print()
+        if blockers:
+            print("判定：不可判定 —— 前提不成立")
+            for i, b in enumerate(blockers, 1):
+                print(f"  {i}. {b}")
+            print("\n上面的 Cp / CPU / CPL / Cpk 只能用来验证算法是否写对，不能作为质量判定依据。")
+        else:
+            c = r["Cpk"]
+            if c >= 1.67:   verdict = "优秀（能力富余，是否放宽检验由质量部门决定）"
+            elif c >= 1.33: verdict = "良好（量产通常要求）"
+            elif c >= 1.00: verdict = "勉强（需改善）"
+            else:           verdict = "不合格（必须整改）"
+            print(f"判定：{verdict}")
         sys.exit()
     if arg.lower() in ("全部", "all", "*"):
-        files = find_csvs()
+        files = [f for f in glob.glob("*") if f.lower().endswith(".csv")]
         if not files:
-            print("没找到 csv 文件，请把 CSV 放在当前目录、data/ 或 ../data/ 下")
+            print("当前目录没找到 csv 文件")
             sys.exit()
         for f in sorted(files):
             show(f)
