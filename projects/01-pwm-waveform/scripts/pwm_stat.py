@@ -65,13 +65,14 @@ def read_scope_stat(path):
 
 
 def find_csvs():
-    """按优先级找 csv：当前目录 → ../data → data。
-    这样脚本放在 scripts/ 里、数据放在 data/ 里也能直接跑。"""
+    """按优先级找 csv：当前目录 → ../data → data，都没找到就往下递归搜。
+    这样脚本放在 scripts/ 里、数据放在 data/ 里，或者从仓库根目录跑，都能用。"""
     for d in (".", os.path.join("..", "data"), "data"):
         files = sorted(f for f in glob.glob(os.path.join(d, "*.csv")))
         if files:
             return files
-    return []
+    # 兜底：从当前位置往下递归找
+    return sorted(glob.glob(os.path.join("**", "*.csv"), recursive=True))
 
 
 def stat(df):
