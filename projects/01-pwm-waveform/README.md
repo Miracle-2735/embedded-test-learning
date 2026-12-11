@@ -38,7 +38,7 @@
 
 实测平均值严格落在理论直线上：
 
-\[ V_{avg} = V_{high} \times D + V_{low} \times (1 - D) \]
+$$ V_{avg} = V_{high} \times D + V_{low} \times (1 - D) $$
 
 ---
 
