@@ -1,0 +1,42 @@
+# ===== Keil MDK 编译产物（不需要上传）=====
+Objects/
+Listings/
+DebugConfig/
+*.o
+*.d
+*.crf
+*.dep
+*.lnp
+*.axf
+*.hex
+*.bin
+*.elf
+*.lib
+*.map
+*.sct
+*.lst
+*.htm
+*.iex
+*.l1p
+*.l2p
+*.build_log.htm
+*.__i
+*.Scr
+*._ia
+
+# ===== Keil 本机个性化设置（换电脑就失效）=====
+*.uvguix.*
+*.uvgui.*
+*.uvoptx
+# Keil 生成的下载脚本，内容是本机绝对路径（含用户名），换电脑必然失效
+Target 1.BAT
+
+# ===== 备份与临时文件 =====
+*.bak
+*.tmp
+*~
+
+# ===== 操作系统垃圾文件 =====
+Thumbs.db
+desktop.ini
+.DS_Store
