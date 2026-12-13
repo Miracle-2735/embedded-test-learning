@@ -51,7 +51,7 @@ int main(void)
 	{
 		KeyNum = Key_GetNum();
 
-		if (KeyNum == 1)          //Key1：角度 +10°，到 170 就不再加
+		if (KeyNum == 1)          //Key1：角度 +10°，最高停在 180°，再按不再加
 		{
 			if (Angle <= 170)
 			{
@@ -61,7 +61,7 @@ int main(void)
 			Show_All();
 		}
 
-		if (KeyNum == 2)          //Key2 短按：角度 -10°，到 10 就不再减
+		if (KeyNum == 2)          //Key2 短按：角度 -10°，最低停在 0°，再按不再减
 		{
 			if (Angle >= 10)
 			{
