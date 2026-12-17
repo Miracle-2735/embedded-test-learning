@@ -38,6 +38,11 @@ Target 1.BAT
 *.tmp
 *~
 
+# ===== Python 字节码缓存（跑一次脚本就生成，跟数据无关）=====
+__pycache__/
+*.pyc
+*.pyo
+
 # ===== 操作系统垃圾文件 =====
 Thumbs.db
 desktop.ini
