@@ -6,6 +6,8 @@
 
 **第二轮（2026-12-17）：开了 1kHz 中断重测第 8 档，并给中断加了一根"证人线"。** 结果比预想的更值钱——中断确实在跑（D1 方波周期 1999.958us，折合中断周期只偏 21ns），但**脉宽一个采样点都没变长**。原因在 `Delay_us` 的实现方式：它等的是 SysTick 硬件计数器，中断抢得走 CPU，抢不走计数器。这条推翻了 3.4 条二里"中断会把延时往后拖"那句判断，见第十一节。第二轮还补了一条硬证据：把固件反汇编，确认 `Delay_us` 的循环体里根本没有计数器（11.8），并写了一份零基础也能照做的复现步骤（11.9）。
 
+**2026-12-17 晚补的还债项：** 脚本之前是一条一条手敲的，十二个 `.sr` 容易漏档，于是加了 `tools/run_all.py` 和 `跑全部数据.bat`——双击一次就能把 12 个文件全解析、写出 `测试数据/汇总表.md`、重画 24 张波形图、重导 24 份 CSV。第一次跑完还补了三个此前漏画的档（`step8_1000us_irq`、`step8_1000us_irq_D1`、`step9_10000us_1M采样`）。
+
 ---
 
 ## 一、这个项目要回答什么
@@ -919,25 +921,33 @@ T-2 软件延时精度测试/
 ├── System/Delay.c               被测对象，一个字没动
 ├── Hardware/                    Key / OLED 驱动
 ├── tools/
+│   ├── run_all.py               一键跑完全部：12 个 .sr → 汇总表 → 重画图 → 重导 CSV
 │   ├── analyze_sr.py            解 .sr，算宽度/周期/抖动，直接吐 Markdown 表
 │   ├── analyze_d0d1.py          双通道版：数 D0 脉冲里插了几个 D1 边沿、插在哪
 │   └── plot_sr.py               解 .sr，画全景图和单脉冲图，导两种 CSV
+├── 跑全部数据.bat               双击就用，等于在命令行敲一遍 py tools\run_all.py
 └── 测试数据/
     ├── raw/                     12 个 .sr 原始采样 + 配套 .pvs
-    ├── csv/                     18 个 CSV（每档 1 份逐点 + 1 份跳变表）
-    └── 照片/                    18 张图（每档 全景 + 单脉冲）+ 1 张反汇编调试截图
+    ├── 汇总表.md                 run_all.py 自动生成，README 里那张表就是它的输出
+    ├── csv/                     24 个 CSV（12 个 .sr 各 1 份逐点 + 1 份跳变表）
+    └── 照片/                    24 张波形图（12 个 .sr 各 全景 + 单脉冲）+ 1 张反汇编调试截图
 ```
 
-**脚本怎么用：**
+**最快的一条路：双击 `跑全部数据.bat`。** 它做的就是在项目目录里执行 `py tools\run_all.py`，跑完按任意键关窗口。会重写 `测试数据/汇总表.md`、重画全部波形图、重导全部 CSV，适合改过脚本或补了新数据之后一次性刷新。
+
+**脚本怎么用（在 `T-2 软件延时精度测试` 目录下执行）：**
 
 ```
-python tools/analyze_sr.py 测试数据/raw/step1_1us.sr          # 单档明细
-python tools/analyze_sr.py 测试数据/raw/*.sr                  # 批量，最后吐汇总表
-python tools/analyze_d0d1.py 测试数据/raw/step8_1000us_irq_D1.sr   # 双通道：中断插在哪
-python tools/plot_sr.py 测试数据/raw/step1_1us.sr 测试数据/照片 测试数据/csv
+py tools\run_all.py                                          # 全部跑一遍，最常用
+py tools/analyze_sr.py 测试数据/raw/step1_1us.sr              # 只算某一个 .sr 的明细
+py tools/analyze_sr.py 测试数据/raw/*.sr                      # 批量算，最后吐汇总表
+py tools/analyze_d0d1.py 测试数据/raw/step8_1000us_irq_D1.sr  # 双通道：中断插在哪
+py tools/plot_sr.py 测试数据/raw/step1_1us.sr 测试数据/照片 测试数据/csv
 ```
 
-`analyze_sr.py` 和 `analyze_d0d1.py` 都只依赖 Python 标准库；`plot_sr.py` 要装 Pillow（`python -m pip install pillow`），字体用系统的微软雅黑 `msyh.ttc`。
+`analyze_sr.py` 和 `analyze_d0d1.py` 都只依赖 Python 标准库；`plot_sr.py` 和 `run_all.py` 的绘图部分要装 Pillow（`py -m pip install pillow`），字体用系统的微软雅黑 `msyh.ttc`。没装 Pillow 时 `run_all.py` 会跳过画图、只做解析，不会报错中断。
+
+**别双击 `.py`。** 这台机器上 `.py` 关联到 `py.exe "%L" %*`，双击等于直接运行，而 `analyze_sr.py` 这类脚本是要吃文件参数的，没参数会立刻报错退出，窗口一闪就关，看着像崩溃。要看源码就右键 → 打开方式 → 记事本；要跑就双击 `.bat` 或者开终端敲命令。
 
 **双通道为什么得另写一个脚本。** `analyze_sr.py` 只认 D0 一个通道，写它的时候还没有第二个通道需要看。`analyze_d0d1.py` 把两个通道一起解出来，再算"D1 的边沿落在哪几个 D0 高电平区间里"——这件事要的是两个通道的联合判断，不是各算各的再拼。
 

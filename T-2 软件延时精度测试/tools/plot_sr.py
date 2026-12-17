@@ -198,14 +198,14 @@ def main():
         keep.update(range(max(0, s - 40), min(n, s + 40)))
         keep.update(range(max(0, e - 40), min(n, e + 40)))
     with open(csvdir / f'{stem}_D0.csv', 'w', newline='', encoding='utf-8') as fp:
-        w = csv.writer(fp)
+        w = csv.writer(fp, lineterminator='\n')
         w.writerow(['sample', 'time_us', 'D0'])
         for k in sorted(keep):
             w.writerow([k, f'{k/sr*1e6:.4f}', bits[k]])
 
     # —— 跳变表：全部边沿 ——
     with open(csvdir / f'{stem}_跳变表.csv', 'w', newline='', encoding='utf-8') as fp:
-        w = csv.writer(fp)
+        w = csv.writer(fp, lineterminator='\n')
         w.writerow(['edge', 'sample', 'time_us', 'D0_after'])
         prev, idx = bits[0], 0
         for i in range(1, n):
