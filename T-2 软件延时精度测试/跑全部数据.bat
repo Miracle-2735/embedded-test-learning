@@ -2,13 +2,13 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo ============================================================
-echo   T-2 软件延时精度测试   一键跑全部数据
-echo   解析 .sr  -^>  出汇总表  -^>  重画图  -^>  重导 CSV
+echo   T-2  Software Delay Accuracy Test  -  run all data
+echo   parse .sr  -^>  summary table  -^>  redraw plots  -^>  export csv
 echo ============================================================
 echo.
 py tools\run_all.py
 echo.
 echo ============================================================
-echo   跑完了，按任意键关闭窗口
+echo   Done.  Press any key to close this window.
 echo ============================================================
 pause >nul
