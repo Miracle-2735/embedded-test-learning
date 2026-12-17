@@ -29,9 +29,10 @@
  * 两轮的差别就是中断的代价。改完这个宏要重新编译。
  */
 
-#define WITH_IRQ      0           //0=裸奔  1=开 1kHz 中断
+#define WITH_IRQ      1           //0=裸奔  1=开 1kHz 中断
 
-#define PULSE_BIT     (1 << 0)    //PA0
+#define PULSE_BIT     (1 << 0)    //PA0，被测脉冲
+#define IRQ_MARK_BIT  (1 << 1)    //PA1，中断标记，接 LA 的 D1
 
 /* 九个档位，单位 us。第 9 档走 Delay_ms(10)，顺便验一下"多次调用开销会不会叠加" */
 static const uint16_t StepUs[9] = {1, 2, 5, 10, 50, 100, 500, 1000, 10000};
@@ -39,7 +40,7 @@ static const uint16_t StepUs[9] = {1, 2, 5, 10, 50, 100, 500, 1000, 10000};
 uint8_t  Step = 0;                //当前档位，0~8
 volatile uint32_t IrqCount = 0;   //中断进去过多少次，调试用
 
-/* PA0 配成推挽输出，默认拉低 */
+/* PA0 配成推挽输出默认拉低；PA1 也配成推挽，专门给中断留记号 */
 void Pulse_Init(void)
 {
 	GPIO_InitTypeDef GPIO_InitStructure;
@@ -47,11 +48,11 @@ void Pulse_Init(void)
 	RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
 
 	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_PP;
-	GPIO_InitStructure.GPIO_Pin = GPIO_Pin_0;
+	GPIO_InitStructure.GPIO_Pin = GPIO_Pin_0 | GPIO_Pin_1;
 	GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
 	GPIO_Init(GPIOA, &GPIO_InitStructure);
 
-	GPIO_ResetBits(GPIOA, GPIO_Pin_0);
+	GPIO_ResetBits(GPIOA, GPIO_Pin_0 | GPIO_Pin_1);
 }
 
 /* 屏幕上显示当前档位和名义值。要拍照留证，屏幕上的数就是这一炮的标签 */
@@ -76,7 +77,9 @@ void Show_Step(void)
 }
 
 #if WITH_IRQ
-/* TIM3 每 1ms 进一次中断。里面只干最少的活，这样"中断的代价"才是一个干净的数 */
+/* TIM3 每 1ms 进一次中断。除了计数，还要翻一下 PA1：
+ * 不翻这一下，就永远分不清"中断真的进来了"和"中断根本没跑"。
+ * D1 上出现均匀的边沿，说明中断确实在执行；边沿落进 D0 的高电平里，那一段就是被抢走的时间。 */
 void Irq_Init(void)
 {
 	TIM_TimeBaseInitTypeDef TIM_TimeBaseStructure;
@@ -105,6 +108,7 @@ void Irq_Init(void)
 void TIM3_IRQHandler(void)
 {
 	IrqCount++;
+	GPIOA->ODR ^= IRQ_MARK_BIT;              //每进来一次 PA1 翻一次，D1 上就多一个边沿
 	TIM_ClearITPendingBit(TIM3, TIM_IT_Update);
 }
 #endif
