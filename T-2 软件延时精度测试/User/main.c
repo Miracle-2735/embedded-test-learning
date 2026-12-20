@@ -13,7 +13,7 @@
  *
  * 改完宏要重新编译下载。
  */
-#define TEST_MODE     4
+#define TEST_MODE     3
 
 
 #if TEST_MODE == 1
@@ -204,12 +204,14 @@ int main(void)
  * ============================================================ */
 
 /*
- * 要回答的问题：这颗芯片的 PA3，节点电压爬到多少伏，它才认"高"？
+ * 要回答的问题：这颗芯片的被测脚，节点电压爬到多少伏，它才认"高"？
+ *   （12-18～12-19 测的是 PA3；12-20 换脚复验起改成 PA5，以宏 SENSE_PIN 为准。
+ *     下面注释里写 PA3 的地方，都是当年的记录，接线时按宏来。）
  * 数据手册写的是 0.7 × VDD ≈ 2.31V，那是典型值，不是你这颗的实测值。
  *
  * 接线（面包板右侧空区）：
  *
- *     PA2 ──[1k]───┬── PA3
+ *     PA2 ──[1k]───┬── PA5（被测脚）
  *                  │
  *               [22uF]
  *                  │
@@ -222,7 +224,7 @@ int main(void)
  * 原理：
  *   芯片判断"高/低"是瞬时的，示波器看不见那一瞬间。
  *   所以用 RC 把瞬间拉成一条慢斜坡——电容从 0V 慢慢往上爬，
- *   爬到某个电压时 PA3 突然翻转，我们让 PA4 在那一刻跳一下。
+ *   爬到某个电压时它突然翻转，我们让 PA4 在那一刻跳一下。
  *   CH2 那条竖线打在 CH1 曲线上的高度，就是门槛电压。
  *
  * 为什么必须串 1k：
@@ -230,7 +232,7 @@ int main(void)
  *   τ = 50Ω × 22uF = 1.1ms，一条竖线，什么都读不出来。
  *   串 1k 后 τ = 22ms，整个过程被拉长 20 倍。
  *
- * 为什么 PA3 用浮空输入：
+ * 为什么被测脚必须用浮空输入：
  *   开内部上拉等于在节点上并一个 40k 到 3.3V，
  *   充电回路变成 1k // 40k，还会把最终电压带偏。浮空最干净。
  *
@@ -241,11 +243,11 @@ int main(void)
  */
 
 #define CHG_PIN       GPIO_Pin_2   //PA2  充电输出（经 1k 给 22uF 充电）
-#define SENSE_PIN     GPIO_Pin_3   //PA3  检测输入（就是被测的那只脚）
+#define SENSE_PIN     GPIO_Pin_5   //PA5  检测输入（12-20 换脚复验；原先是 PA3）
 #define MARK_PIN      GPIO_Pin_4   //PA4  标记输出（认高的那一刻跳高）
 
 /* 死等的保险丝：正常 12ms 就该翻转，这里给到 200ms 左右。
- * 超时只有一种可能——PA3 那根线没插好，或者电容根本没接上。
+ * 超时只有一种可能——被测脚那根线没插好，或者电容根本没接上。
  * 没有这个保护，程序会永久卡在 while 里，屏幕不动，看起来像板子死了。 */
 #define GUARD_MAX     2000000U
 
@@ -318,7 +320,7 @@ int main(void)
 
 	OLED_ShowString(1, 1, "T2 Threshold");
 	OLED_ShowString(2, 1, "CHG PA2");
-	OLED_ShowString(3, 1, "SEN PA3");
+	OLED_ShowString(3, 1, "SEN PA5");
 
 	while (1)
 	{
@@ -342,8 +344,8 @@ int main(void)
  * ============================================================ */
 
 /*
- * 要回答的问题：这颗芯片的 PA3，电压从 3.3V 往下掉，
- * 掉到多少伏，它就不认"高"了？——这个数就是 VIL。
+ * 要回答的问题：这颗芯片的被测脚（12-20 起 PA5，之前是 PA3），
+ * 电压从 3.3V 往下掉，掉到多少伏，它就不认"高"了？——这个数就是 VIL。
  *
  * 和第二部分是一对：
  *   第二部分问"爬多高才认高"（VIH，测出来 1.67V）
@@ -354,7 +356,7 @@ int main(void)
  *       第二部分等的是"往上爬时在哪认高"，这里等的是"往下掉时在哪不认高"，
  *       同一个回路，只改软件等哪个方向。
  *
- *     PA2 ──[1k]──┬── PA3
+ *     PA2 ──[1k]──┬── PA5（被测脚）
  *                 │
  *               [22uF]
  *                 │
@@ -367,9 +369,9 @@ int main(void)
  * 跑法：
  *   1. PA2 拉低 100ms，把电容放空（顺便清掉上一轮的标记）
  *   2. PA2 拉高 100ms，经 1k 充到接近 3.3V
- *   3. 确认 PA3 这时候真的读到高了，读不到就报 CHG FAIL 跳过
+ *   3. 确认被测脚这时候真的读到高了，读不到就报 CHG FAIL 跳过
  *   4. PA2 拉低，电容经同一只 1k 放电，电压按 e^(-t/22ms) 往下走
- *   5. 死等 PA3 读成 0，那一刻 PA4 跳高打标记
+ *   5. 死等它读成 0，那一刻 PA4 跳高打标记
  *
  * 读数：
  *   示波器 Trigger 选「单次」，触发源 CH2、上升沿。
@@ -398,13 +400,13 @@ int main(void)
  */
 
 #define CHG_PIN3      GPIO_Pin_2   //PA2  充电/放电，经 1k 接电容
-#define SENSE_PIN3    GPIO_Pin_3   //PA3  浮空输入，被测的那只脚
+#define SENSE_PIN3    GPIO_Pin_5   //PA5  浮空输入（12-20 换脚复验；原先是 PA3）
 #define MARK_PIN3     GPIO_Pin_4   //PA4  认低的那一刻跳高
 
 /* 保险丝：正常情况下放电 22ms 就认低了；就算一路掉到 0V，也只要 127ms。
  * 这里给到 2000 万次空循环——按每次 0.05~0.1us 算，实际 1~2 秒，
  * 比最坏情况还大一个数量级。它只干一件事：万一 1k 断了、电容没接，
- * PA3 永远读不到低，让它自己跳出来显示 TIMEOUT，
+ * 被测脚永远读不到低，让它自己跳出来显示 TIMEOUT，
  * 而不是静悄悄卡死、看着像板子坏了。
  *
  * 原来写 600 万是拍脑袋估的（按 0.1us/次 → 600ms），
@@ -413,7 +415,7 @@ int main(void)
 #define GUARD_MAX3    20000000U
 
 uint8_t TimeoutFlag3 = 0;
-uint8_t ChargeFlag3  = 0;          //1 = 充完电 PA3 还是低，线没接好
+uint8_t ChargeFlag3  = 0;          //1 = 充完电被测脚还是低，线没接好
 
 void Vil_Init(void)
 {
@@ -427,7 +429,7 @@ void Vil_Init(void)
 	GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
 	GPIO_Init(GPIOA, &GPIO_InitStructure);
 
-	/* PA3：浮空输入，不能开上拉，否则等于在节点上并一个 40k */
+	/* 被测脚：浮空输入，不能开上拉，否则等于在节点上并一个 40k */
 	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IN_FLOATING;
 	GPIO_InitStructure.GPIO_Pin = SENSE_PIN3;
 	GPIO_Init(GPIOA, &GPIO_InitStructure);
@@ -453,8 +455,8 @@ void Vil_Run(void)
 	GPIOA->BSRR = CHG_PIN3;
 	Delay_ms(100);
 
-	/* 3. 充完先验一下：PA3 这时候必须是高。
-	 *    读到低只有三种可能——跳线没插、电容没接、PA3 短到地。
+	/* 3. 充完先验一下：被测脚这时候必须是高。
+	 *    读到低只有三种可能——跳线没插、电容没接、被测脚短到地。
 	 *    这时候不能往下测，否则"根本没充上电"会被读成"VIL 高得离谱"。 */
 	if ((GPIOA->IDR & SENSE_PIN3) == 0)
 	{
@@ -495,7 +497,7 @@ int main(void)
 
 	OLED_ShowString(1, 1, "T2 VIL");
 	OLED_ShowString(2, 1, "CHG PA2");
-	OLED_ShowString(3, 1, "SEN PA3");
+	OLED_ShowString(3, 1, "SEN PA5");
 
 	while (1)
 	{
@@ -537,7 +539,7 @@ int main(void)
  *
  *     PA0 ── 示波器 CH1，地夹接 GND
  *
- *   门槛那套 1k + 22uF 挂在 PA2 / PA3 上，和 PA0 无关，不用拆。
+ *   门槛那套 1k + 22uF 挂在 PA2 / PA5 上，和 PA0 无关，不用拆。
  *
  * 跑法：
  *   PA0 拉高 → for(i=0;i<N;i++) Delay_us(1) → PA0 拉低
