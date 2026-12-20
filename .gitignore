@@ -47,3 +47,6 @@ __pycache__/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# ===== 编译/烧录日志（每次跑一遍就变，跟结论无关）=====
+*.log

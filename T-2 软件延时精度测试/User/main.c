@@ -4,14 +4,15 @@
 #include "Delay.h"
 
 /*
- * T-2 工程：两种实验共用一份代码，靠下面这个宏切换
+ * T-2 工程：三种实验共用一份代码，靠下面这个宏切换
  *
  *   1 = 脉冲延时精度测试（轮1 / 轮2，已完成，数据已归档）
- *   2 = 门槛实验：测 GPIO 输入认"高"的电压阈值（T-2 欠的那笔账）
+ *   2 = 门槛实验：测 GPIO 输入认"高"的电压阈值（已完成，MCU 侧 1.67V）
+ *   3 = VIL 认低门槛：电压从 3.3V 往下掉，掉到多少它就不认"高"了
  *
  * 改完宏要重新编译下载。
  */
-#define TEST_MODE     2
+#define TEST_MODE     3
 
 
 #if TEST_MODE == 1
@@ -195,7 +196,7 @@ int main(void)
 }
 
 
-#else
+#elif TEST_MODE == 2
 
 /* ============================================================
  *  第二部分：门槛实验（测 GPIO 输入认"高"的电压阈值）
@@ -207,9 +208,9 @@ int main(void)
  *
  * 接线（面包板右侧空区）：
  *
- *     PA2 ──[10k]──┬── PA3
+ *     PA2 ──[1k]───┬── PA3
  *                  │
- *                [1uF]
+ *               [22uF]
  *                  │
  *                 GND
  *                  │
@@ -223,14 +224,14 @@ int main(void)
  *   爬到某个电压时 PA3 突然翻转，我们让 PA4 在那一刻跳一下。
  *   CH2 那条竖线打在 CH1 曲线上的高度，就是门槛电压。
  *
- * 为什么必须串 10k：
+ * 为什么必须串 1k：
  *   PA2 直接怼电容，回路里只有几十欧姆输出内阻，
- *   τ = 50Ω × 1uF = 50us，一条竖线，什么都读不出来。
- *   串 10k 后 τ = 10ms，整个过程被拉长 200 倍。
+ *   τ = 50Ω × 22uF = 1.1ms，一条竖线，什么都读不出来。
+ *   串 1k 后 τ = 22ms，整个过程被拉长 20 倍。
  *
  * 为什么 PA3 用浮空输入：
  *   开内部上拉等于在节点上并一个 40k 到 3.3V，
- *   充电回路变成 10k // 40k，还会把最终电压带偏。浮空最干净。
+ *   充电回路变成 1k // 40k，还会把最终电压带偏。浮空最干净。
  *
  * 为什么用寄存器读 IDR 而不是库函数：
  *   GPIO_ReadInputDataBit 是个函数调用，几十个周期，
@@ -238,7 +239,7 @@ int main(void)
  *   IDR 在头文件里是 volatile 的，编译器不会把这个 while 优化掉。
  */
 
-#define CHG_PIN       GPIO_Pin_2   //PA2  充电输出（经 10k 给电容充电）
+#define CHG_PIN       GPIO_Pin_2   //PA2  充电输出（经 1k 给 22uF 充电）
 #define SENSE_PIN     GPIO_Pin_3   //PA3  检测输入（就是被测的那只脚）
 #define MARK_PIN      GPIO_Pin_4   //PA4  标记输出（认高的那一刻跳高）
 
@@ -276,8 +277,9 @@ void Threshold_Run(void)
 
 	TimeoutFlag = 0;
 
-	/* 1. 放电。PA2 拉低，电容经 10k 往回放。
-	 *    50ms = 5τ（τ = 10k × 1uF = 10ms），放到初始值的 0.7% 以下，
+	/* 1. 放电。PA2 拉低，电容经 1k 往回放。
+	 *    50ms = 2.3τ（τ = 1k × 22uF = 22ms），残压约 0.34V
+	 *    （13.13.1 那张表里 1k 那一行就是 0.34V），
 	 *    残留那点电压对门槛读数的影响远小于示波器一格。 */
 	GPIOA->BRR = CHG_PIN;
 	GPIOA->BRR = MARK_PIN;             // 标记一起清掉，保证 CH2 每次都从低起跳
@@ -328,6 +330,187 @@ int main(void)
 		else
 		{
 			OLED_ShowString(4, 1, "MRK PA4  ");
+		}
+	}
+}
+
+#elif TEST_MODE == 3
+
+/* ============================================================
+ *  第三部分：VIL 认低门槛（2026-12-20）
+ * ============================================================ */
+
+/*
+ * 要回答的问题：这颗芯片的 PA3，电压从 3.3V 往下掉，
+ * 掉到多少伏，它就不认"高"了？——这个数就是 VIL。
+ *
+ * 和第二部分是一对：
+ *   第二部分问"爬多高才认高"（VIH，测出来 1.67V）
+ *   这里问"掉多低就不认高"（VIL）
+ * 两个数中间的这段是"死区"，也是芯片抗噪的余量。
+ *
+ * 接线：和第二部分的 RC 完全一样，一个元件都不用换（1k + 22uF）。
+ *       第二部分等的是"往上爬时在哪认高"，这里等的是"往下掉时在哪不认高"，
+ *       同一个回路，只改软件等哪个方向。
+ *
+ *     PA2 ──[1k]──┬── PA3
+ *                 │
+ *               [22uF]
+ *                 │
+ *                GND
+ *                 │
+ *             示波器 CH1
+ *
+ *     PA4 ── 示波器 CH2（标记）
+ *
+ * 跑法：
+ *   1. PA2 拉低 100ms，把电容放空（顺便清掉上一轮的标记）
+ *   2. PA2 拉高 100ms，经 1k 充到接近 3.3V
+ *   3. 确认 PA3 这时候真的读到高了，读不到就报 CHG FAIL 跳过
+ *   4. PA2 拉低，电容经同一只 1k 放电，电压按 e^(-t/22ms) 往下走
+ *   5. 死等 PA3 读成 0，那一刻 PA4 跳高打标记
+ *
+ * 读数：
+ *   示波器 Trigger 选「单次」，触发源 CH2、上升沿。
+ *   抓一次之后，用 Y 光标（水平那条线）横着量，
+ *   量到 PA4 上升沿那一刻 CH1 曲线的高度，那个数就是 VIL。
+ *
+ * 为什么用 Y 光标而不是眼看交点：
+ *   CH2 是 0/3.3V 的数字跳变，CH1 是缓降的模拟曲线，
+ *   两路垂直档位不一样，屏幕上"看交点"会差几十 mV。
+ *   光标读的是数值，不受档位影响。
+ *
+ * 为什么这个 RC 值够用：
+ *   τ = 1k × 22uF = 22ms。从 3.23V 掉到 VIL（约 1.2V）要
+ *   22 × ln(3.23/1.2) ≈ 22ms，一格里能拉出明显斜度，光标压得准。
+ *   第二部分已经用这套 RC 跑过四档电阻（1k / 1k+510 / 2k / 2.2k），
+ *   读数落在 1.64～1.68V 没变，说明 RC 本身不参与结论（13.14）。
+ *
+ * 为什么充电给 100ms：
+ *   4.5 个 τ，充到 98.9%，约 3.23V。差那 0.04V 对读 VIL 没影响——
+ *   量的是放电段，不是起点。
+ *
+ * 为什么软件延迟不影响精度：
+ *   跳出 while 到 PA4 拉高，中间隔十几个周期，约 0.2us。
+ *   放电斜率在 VIL 附近是 dV/dt = -VIL/τ ≈ -1.2V/22ms ≈ -55mV/ms，
+ *   0.2us 里电压只掉了 0.01mV。比示波器一格小四个数量级。
+ */
+
+#define CHG_PIN3      GPIO_Pin_2   //PA2  充电/放电，经 1k 接电容
+#define SENSE_PIN3    GPIO_Pin_3   //PA3  浮空输入，被测的那只脚
+#define MARK_PIN3     GPIO_Pin_4   //PA4  认低的那一刻跳高
+
+/* 保险丝：正常情况下放电 22ms 就认低了；就算一路掉到 0V，也只要 127ms。
+ * 这里给到 2000 万次空循环——按每次 0.05~0.1us 算，实际 1~2 秒，
+ * 比最坏情况还大一个数量级。它只干一件事：万一 1k 断了、电容没接，
+ * PA3 永远读不到低，让它自己跳出来显示 TIMEOUT，
+ * 而不是静悄悄卡死、看着像板子坏了。
+ *
+ * 原来写 600 万是拍脑袋估的（按 0.1us/次 → 600ms），
+ * 但编译器实际编出来只要 3~5 条指令，可能只有 250~420ms，
+ * 换成大阻值（比如 10k，τ = 220ms）就会误报。改成 2000 万，不用再算。 */
+#define GUARD_MAX3    20000000U
+
+uint8_t TimeoutFlag3 = 0;
+uint8_t ChargeFlag3  = 0;          //1 = 充完电 PA3 还是低，线没接好
+
+void Vil_Init(void)
+{
+	GPIO_InitTypeDef GPIO_InitStructure;
+
+	RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
+
+	/* PA2 / PA4：推挽输出，上电先拉低 */
+	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_PP;
+	GPIO_InitStructure.GPIO_Pin = CHG_PIN3 | MARK_PIN3;
+	GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+	GPIO_Init(GPIOA, &GPIO_InitStructure);
+
+	/* PA3：浮空输入，不能开上拉，否则等于在节点上并一个 40k */
+	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IN_FLOATING;
+	GPIO_InitStructure.GPIO_Pin = SENSE_PIN3;
+	GPIO_Init(GPIOA, &GPIO_InitStructure);
+
+	GPIOA->BRR = CHG_PIN3 | MARK_PIN3;
+}
+
+/* 跑一次：放空 → 充满 → 放电 → 死等认低 → 打标记 */
+void Vil_Run(void)
+{
+	uint32_t Guard = 0;
+
+	TimeoutFlag3 = 0;
+	ChargeFlag3  = 0;
+
+	/* 1. 放空。PA2 拉低，电容经 1k 往回放，100ms 约 4.5τ，放到 1% 以下。
+	 *    顺手清掉 MARK，保证 CH2 每一轮都从低起跳。 */
+	GPIOA->BRR = CHG_PIN3;
+	GPIOA->BRR = MARK_PIN3;
+	Delay_ms(100);
+
+	/* 2. 充电。这一行是示波器上的计时起点 */
+	GPIOA->BSRR = CHG_PIN3;
+	Delay_ms(100);
+
+	/* 3. 充完先验一下：PA3 这时候必须是高。
+	 *    读到低只有三种可能——跳线没插、电容没接、PA3 短到地。
+	 *    这时候不能往下测，否则"根本没充上电"会被读成"VIL 高得离谱"。 */
+	if ((GPIOA->IDR & SENSE_PIN3) == 0)
+	{
+		ChargeFlag3 = 1;
+		GPIOA->BRR = CHG_PIN3;
+		Delay_ms(20);
+		return;
+	}
+
+	/* 4. 开始放电。电压从约 3.23V 往下走，τ = 22ms */
+	GPIOA->BRR = CHG_PIN3;
+
+	/* 5. 死等认低 */
+	while ((GPIOA->IDR & SENSE_PIN3) != 0)
+	{
+		if (++Guard >= GUARD_MAX3)
+		{
+			TimeoutFlag3 = 1;
+			break;
+		}
+	}
+
+	/* 6. 跳出的这一行就是"认低"的瞬间。用 BSRR 一个周期打出去。
+	 *    超时就不打标记——CH2 上没有上升沿，就是明确的异常。 */
+	if (TimeoutFlag3 == 0)
+	{
+		GPIOA->BSRR = MARK_PIN3;
+	}
+
+	/* 7. 留 20ms 让示波器把标记之后的曲线也抓全 */
+	Delay_ms(20);
+}
+
+int main(void)
+{
+	OLED_Init();
+	Vil_Init();
+
+	OLED_ShowString(1, 1, "T2 VIL");
+	OLED_ShowString(2, 1, "CHG PA2");
+	OLED_ShowString(3, 1, "SEN PA3");
+
+	while (1)
+	{
+		Vil_Run();
+
+		if (ChargeFlag3)
+		{
+			OLED_ShowString(4, 1, "CHG FAIL");
+		}
+		else if (TimeoutFlag3)
+		{
+			OLED_ShowString(4, 1, "TIMEOUT !");
+		}
+		else
+		{
+			OLED_ShowString(4, 1, "MRK PA4 ");
 		}
 	}
 }
