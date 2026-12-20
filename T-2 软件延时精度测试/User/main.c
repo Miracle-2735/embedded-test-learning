@@ -4,15 +4,16 @@
 #include "Delay.h"
 
 /*
- * T-2 工程：三种实验共用一份代码，靠下面这个宏切换
+ * T-2 工程：四种实验共用一份代码，靠下面这个宏切换
  *
  *   1 = 脉冲延时精度测试（轮1 / 轮2，已完成，数据已归档）
  *   2 = 门槛实验：测 GPIO 输入认"高"的电压阈值（已完成，MCU 侧 1.67V）
- *   3 = VIL 认低门槛：电压从 3.3V 往下掉，掉到多少它就不认"高"了
+ *   3 = VIL 认低门槛：电压从 3.3V 往下掉，掉到多少它就不认"高"了（已完成，1.32V）
+ *   4 = 1us × N 累积误差：连续调 N 次 Delay_us(1)，看总时长是不是 N 倍
  *
  * 改完宏要重新编译下载。
  */
-#define TEST_MODE     3
+#define TEST_MODE     4
 
 
 #if TEST_MODE == 1
@@ -512,6 +513,146 @@ int main(void)
 		{
 			OLED_ShowString(4, 1, "MRK PA4 ");
 		}
+	}
+}
+
+#elif TEST_MODE == 4
+
+/* ============================================================
+ *  第四部分：1us × N 累积误差（2026-12-20）
+ * ============================================================ */
+
+/*
+ * 要回答的问题：7.2 说"Delay_us 每次调用固定多收 792ns"。
+ * 这个数是这么来的——1us 档实测 1.92us，减掉名义 1us，
+ * 剩下的 0.92us 全算成"固定开销"。这是单点外推，
+ * 没人验证过"连续调 N 次，总时长真的是 N 倍"。
+ *
+ * 这里直接量总时长，用斜率说话：
+ *   每次调用都付一次开销  → T(N) 对 N 是过原点的直线，斜率 ≈ 1.79us
+ *   开销只在第一次出现    → 斜率会掉到 1.00us 附近
+ *   两点一测，曲线一画，就没得争了。
+ *
+ * 接线：只有一根
+ *
+ *     PA0 ── 示波器 CH1，地夹接 GND
+ *
+ *   门槛那套 1k + 22uF 挂在 PA2 / PA3 上，和 PA0 无关，不用拆。
+ *
+ * 跑法：
+ *   PA0 拉高 → for(i=0;i<N;i++) Delay_us(1) → PA0 拉低
+ *   高电平宽度 = N 次调用的总耗时
+ *
+ *   Key1 加档 / Key2 减档 / Key2 长按回第 1 档（和第一部分一样）
+ *
+ * 为什么这里允许出现 for 循环（第一部分明令禁止）：
+ *   第一部分量的是"一次调用的纯成本"，所以只许出现一个 Delay_us。
+ *   这里量的是"连续调用到底花多少"，循环本身的开销就是真实成本的一部分，
+ *   拿掉反而失真。但它是混进来的，得说清楚——
+ *   每次循环约 5~8 个周期（72MHz 下 0.07~0.11us），
+ *   N=1000 时叠 70~110us，占 1790us 的 5% 左右。
+ *   所以斜率会比"纯 Delay_us 开销"略大一点，写结论时要把这层扣掉。
+ *
+ * 九档的预期总时长（按每次 1.79us 算）和推荐时基：
+ *
+ *   档 | N    | 预期     | 时基      | 占几格
+ *   ---|------|----------|-----------|-------
+ *   1  | 1    | 1.79us   | 500ns/div | 3.6
+ *   2  | 2    | 3.58us   | 1us/div   | 3.6
+ *   3  | 5    | 8.95us   | 2us/div   | 4.5
+ *   4  | 10   | 17.9us   | 5us/div   | 3.6
+ *   5  | 20   | 35.8us   | 10us/div  | 3.6
+ *   6  | 50   | 89.5us   | 20us/div  | 4.5
+ *   7  | 100  | 179us    | 50us/div  | 3.6
+ *   8  | 500  | 895us    | 200us/div | 4.5
+ *   9  | 1000 | 1790us   | 500us/div | 3.6
+ *
+ * 时间紧就只测 1 / 7 / 9 三档，三个点已经够定斜率和截距。
+ *
+ * 读数：还是用时间光标（X 光标）量脉宽，别用 Vpp 那一路。
+ *   触发选 CH1、上升沿、Single，触发电平 1.5V。
+ */
+
+#define BURST_PIN     GPIO_Pin_0   //PA0  被测信号
+
+/* 九档，单位是"调用次数"。和第一部分的九档不是一回事，别混 */
+static const uint16_t BurstN[9] = {1, 2, 5, 10, 20, 50, 100, 500, 1000};
+
+uint8_t Step4 = 0;
+
+void Burst_Init(void)
+{
+	GPIO_InitTypeDef GPIO_InitStructure;
+
+	RCC_APB2PeriphClockCmd(RCC_APB2Periph_GPIOA, ENABLE);
+
+	GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_PP;
+	GPIO_InitStructure.GPIO_Pin = BURST_PIN;
+	GPIO_InitStructure.GPIO_Speed = GPIO_Speed_50MHz;
+	GPIO_Init(GPIOA, &GPIO_InitStructure);
+
+	GPIOA->BRR = BURST_PIN;
+}
+
+void Burst_Show(void)
+{
+	OLED_ShowString(1, 1, "T2 1usxN");
+	OLED_ShowNum(1, 9, Step4 + 1, 1);
+
+	OLED_ShowString(2, 1, "N=");
+	OLED_ShowNum(2, 3, BurstN[Step4], 4);
+
+	OLED_ShowString(3, 1, "PA0 to CH1");
+}
+
+/* 拉高 → 连续调 N 次 → 拉低。高电平宽度就是被测的总时长 */
+void Burst_One(void)
+{
+	uint16_t i;
+	uint16_t n = BurstN[Step4];
+
+	GPIOA->BSRR = BURST_PIN;          //直接写寄存器，把两端的 GPIO 开销压到一两个周期
+
+	for (i = 0; i < n; i++)
+	{
+		Delay_us(1);
+	}
+
+	GPIOA->BRR = BURST_PIN;
+}
+
+int main(void)
+{
+	OLED_Init();
+	Key_Init();
+	Burst_Init();
+
+	Burst_Show();
+
+	while (1)
+	{
+		uint8_t KeyNum = Key_GetNum();
+
+		if (KeyNum == 1 && Step4 < 8)
+		{
+			Step4++;
+			Burst_Show();
+		}
+
+		if (KeyNum == 2 && Step4 > 0)
+		{
+			Step4--;
+			Burst_Show();
+		}
+
+		if (KeyNum == 3)
+		{
+			Step4 = 0;
+			Burst_Show();
+		}
+
+		Burst_One();
+		Delay_ms(10);                 //陪跑段，固定 10ms，不参与判据
 	}
 }
 
