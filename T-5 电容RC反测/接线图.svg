@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="660" viewBox="0 0 1000 660">
+<rect width="1000" height="660" fill="#ffffff"/>
+<style>text{font-family:"Microsoft YaHei","SimHei",sans-serif;}</style>
+<rect x="36" y="100" width="200" height="400" rx="12" fill="#1f3d6b"/>
+<text x="136" y="146" fill="#ffffff" font-size="20" text-anchor="middle">STM32F103C8T6</text>
+<text x="136" y="174" fill="#9ec3f0" font-size="16" text-anchor="middle">最小系统板</text>
+<text x="136" y="250" fill="#7f9fd0" font-size="15" text-anchor="middle">T-2 工程同一块板</text>
+<rect x="236" y="192" width="34" height="15" rx="2" fill="#c9a227"/>
+<text x="228" y="187" font-size="19" text-anchor="end" fill="#111">PA0</text>
+<rect x="236" y="422" width="34" height="15" rx="2" fill="#c9a227"/>
+<text x="228" y="417" font-size="19" text-anchor="end" fill="#111">GND</text>
+<path d="M270 199 H395" stroke="#e0342b" stroke-width="5" fill="none"/>
+<rect x="395" y="176" width="112" height="46" rx="22" fill="#eadfc4" stroke="#8a7a52" stroke-width="2.5"/>
+<rect x="424" y="178" width="11" height="42" fill="#6b4423"/>
+<rect x="446" y="178" width="11" height="42" fill="#111111"/>
+<rect x="468" y="178" width="11" height="42" fill="#8b4513"/>
+<text x="451" y="163" font-size="19" text-anchor="middle" fill="#111">1k（用表量真值）</text>
+<path d="M507 199 H628" stroke="#e0342b" stroke-width="5" fill="none"/>
+<circle cx="640" cy="199" r="9" fill="#e0342b"/>
+<text x="660" y="182" font-size="20" fill="#e0342b">★ 探头钩子就夹这个点</text>
+<text x="660" y="207" font-size="15" fill="#e0342b">R 和 C 中间那个节点</text>
+<path d="M640 199 V256" stroke="#e0342b" stroke-width="5" fill="none"/>
+<line x1="594" y1="256" x2="686" y2="256" stroke="#333333" stroke-width="8"/>
+<path d="M600 292 Q640 314 680 292" stroke="#333333" stroke-width="8" fill="none"/>
+<text x="576" y="250" font-size="28" fill="#111">+</text>
+<text x="700" y="250" font-size="20" fill="#111">22uF 16V 4×7</text>
+<text x="700" y="276" font-size="15" fill="#555">长脚这一侧是正极</text>
+<text x="700" y="300" font-size="15" fill="#555">条纹那一侧是负极</text>
+<path d="M640 292 V428" stroke="#e0342b" stroke-width="5" fill="none"/>
+<path d="M270 429 H640" stroke="#333333" stroke-width="5" fill="none"/>
+<circle cx="640" cy="429" r="8" fill="#333333"/>
+<path d="M560 429 V448" stroke="#333333" stroke-width="4"/>
+<line x1="534" y1="448" x2="586" y2="448" stroke="#333333" stroke-width="5"/>
+<line x1="544" y1="460" x2="576" y2="460" stroke="#333333" stroke-width="5"/>
+<line x1="553" y1="472" x2="567" y2="472" stroke="#333333" stroke-width="5"/>
+<path d="M640 199 L706 124" stroke="#777777" stroke-width="7" fill="none"/>
+<rect x="698" y="94" width="82" height="32" rx="7" fill="#a8adb3" stroke="#6b7075" stroke-width="2"/>
+<text x="739" y="86" font-size="16" text-anchor="middle" fill="#111">探头</text>
+<path d="M430 429 V462" stroke="#777777" stroke-width="6" fill="none"/>
+<path d="M414 462 h32" stroke="#777777" stroke-width="9"/>
+<path d="M414 462 v14 h32 v-14" stroke="#777777" stroke-width="4" fill="none"/>
+<text x="430" y="505" font-size="16" text-anchor="middle" fill="#111">探头地夹</text>
+<text x="430" y="526" font-size="16" text-anchor="middle" fill="#111">接 GND</text>
+<rect x="818" y="62" width="150" height="108" rx="9" fill="#f3f3f3" stroke="#a0a0a0" stroke-width="2"/>
+<text x="893" y="98" font-size="19" text-anchor="middle" fill="#111">示波器</text>
+<text x="893" y="128" font-size="19" text-anchor="middle" fill="#111">CH1</text>
+<text x="893" y="154" font-size="15" text-anchor="middle" fill="#555">探头 10X / DC</text>
+<rect x="36" y="548" width="928" height="100" rx="10" fill="#fff8e6" stroke="#e0b84a" stroke-width="2"/>
+<text x="58" y="580" font-size="18" fill="#111">1、电容认脚：长脚＝正极，短脚＝负极；外壳上有一条浅色条纹的那一侧＝负极。接反不是读不准，是会鼓包漏液。</text>
+<text x="58" y="610" font-size="18" fill="#111">2、钩子夹在 PA0 上只会看到方波；必须夹在 R 和 C 中间那个点，才看得到充电曲线。</text>
+<text x="58" y="638" font-size="18" fill="#111">3、探头地夹、电容负极、板子 GND，这三个必须是同一个地。</text>
+</svg>
